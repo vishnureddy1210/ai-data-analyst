@@ -4,6 +4,16 @@ An interactive, AI-powered conversational data analyst chatbot built using **Str
 
 ---
 
+## 📸 Screenshots
+
+### Data Upload & Schema View
+![Upload CSV, view schema, column types, row/column counts, and a live data preview](screenshots/upload-schema.png)
+
+### Conversational Query & Results
+![Ask questions in plain English and get instant code, tables, and statistical summaries](screenshots/conversation-results.png)
+
+---
+
 ## 🌟 Key Features
 
 - **Conversational Queries:** Ask complex questions about your data (e.g., *"What is the correlation between age and test scores?"* or *"Group by city and sum the sales revenue"*).
@@ -88,6 +98,9 @@ streamlit run app.py
 ├── requirements.txt    # Project dependencies
 ├── secrets.toml        # Streamlit secrets (local only, ignored by Git)
 ├── sample_sales.csv    # Sample dataset for testing
+├── screenshots/        # App screenshots for README
+│   ├── upload-schema.png
+│   └── conversation-results.png
 └── README.md           # Project documentation
 ```
 
