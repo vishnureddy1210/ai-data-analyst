@@ -1,29 +1,29 @@
-import streamlit as st
+import io
+import json
+import os
+import re
+import traceback
+
 import pandas as pd
 import plotly.express as px
 import plotly.graph_objects as go
+import streamlit as st
 from groq import Groq
-import io
-import traceback
-import json
+
 
 # ── GROQ API KEY ─────────────────────────────────────────────
-import os
-
 def load_api_key():
-    # 1. Try Streamlit secrets (looks in .streamlit/secrets.toml or cloud settings)
+    """Load GROQ_API_KEY from Streamlit secrets, env vars, or local config files."""
     try:
         if "GROQ_API_KEY" in st.secrets:
             return st.secrets["GROQ_API_KEY"]
     except Exception:
         pass
 
-    # 2. Try environment variables
     key = os.environ.get("GROQ_API_KEY")
     if key:
         return key
 
-    # 3. Try reading from root configuration files (secrets.toml / .env)
     for filename in ["secrets.toml", ".env"]:
         if os.path.exists(filename):
             try:
@@ -31,337 +31,533 @@ def load_api_key():
                     for line in f:
                         if "GROQ_API_KEY" in line and "=" in line:
                             val = line.split("=", 1)[1].strip()
-                            # Strip quotes
                             return val.strip('"').strip("'")
             except Exception:
                 pass
     return ""
 
-GROQ_API_KEY = load_api_key()
 
-if not GROQ_API_KEY:
-    st.error("🔑 **Groq API Key not found!** Please set your `GROQ_API_KEY` in `secrets.toml` or `.env` in the root folder.")
-    st.stop()
+GROQ_API_KEY = load_api_key()
 
 # ── Page config ──────────────────────────────────────────────
 st.set_page_config(
     page_title="AI Data Analyst",
-    page_icon="🤖",
-    layout="wide"
+    page_icon="📊",
+    layout="wide",
 )
 
-# ── CSS ───────────────────────────────────────────────────────
-st.markdown("""
+if not GROQ_API_KEY:
+    st.error(
+        "🔑 **Groq API Key not found!** Please set `GROQ_API_KEY` in `.streamlit/secrets.toml`, `secrets.toml`, or `.env`."
+    )
+    st.stop()
+
+# ── Light Mode CSS ───────────────────────────────────────────
+st.markdown(
+    """
 <style>
-/* ── Global ── */
-* { box-sizing: border-box; }
-.stApp { background-color: #0b0f1a; }
-section[data-testid="stSidebar"] { background: #0f1320 !important; border-right: 1px solid #1e2744; }
-section[data-testid="stSidebar"] * { color: #94a3b8; }
+.stApp {
+    background-color: #f8fafc;
+    color: #0f172a;
+}
+section[data-testid="stSidebar"] {
+    background-color: #ffffff !important;
+    border-right: 1px solid #e2e8f0;
+}
 
-/* ── Header ── */
+/* Hero banner */
 .hero {
-    background: linear-gradient(135deg, #0f172a 0%, #1e1b4b 60%, #0f3460 100%);
-    padding: 2rem 2.5rem; border-radius: 20px; margin-bottom: 2rem;
-    border: 1px solid #2d3a6b;
-    display: flex; align-items: center; gap: 1.2rem;
+    background: linear-gradient(135deg, #ffffff 0%, #eff6ff 100%);
+    border: 1px solid #dbeafe;
+    border-radius: 16px;
+    padding: 1.5rem 2rem;
+    margin-bottom: 1.25rem;
+    box-shadow: 0 1px 3px rgba(15, 23, 42, 0.05);
 }
-.hero-icon { font-size: 2.8rem; }
-.hero h1 { color: #f1f5f9; font-size: 1.9rem; font-weight: 700; margin: 0; letter-spacing: -0.5px; }
-.hero p  { color: #94a3b8; margin: 4px 0 0; font-size: 0.92rem; }
+.hero-top {
+    display: flex;
+    align-items: center;
+    gap: 1rem;
+}
+.hero-icon {
+    font-size: 2.4rem;
+    line-height: 1;
+}
+.hero h1 {
+    color: #0f172a;
+    font-size: 1.75rem;
+    font-weight: 700;
+    margin: 0;
+    letter-spacing: -0.02em;
+}
+.hero p {
+    color: #475569;
+    margin: 0.25rem 0 0;
+    font-size: 0.96rem;
+}
 
-/* ── Metric cards ── */
-.metric-row { display: flex; gap: 12px; margin-top: 1rem; }
+/* 3-step quick guide */
+.guide-grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 0.85rem;
+    margin-bottom: 1.5rem;
+}
+.guide-card {
+    background: #ffffff;
+    border: 1px solid #e2e8f0;
+    border-radius: 12px;
+    padding: 0.9rem 1.1rem;
+    box-shadow: 0 1px 2px rgba(15, 23, 42, 0.03);
+}
+.guide-step {
+    display: inline-block;
+    background: #eff6ff;
+    color: #2563eb;
+    font-size: 0.72rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    padding: 2px 8px;
+    border-radius: 999px;
+    margin-bottom: 0.4rem;
+}
+.guide-title {
+    color: #0f172a;
+    font-weight: 600;
+    font-size: 0.92rem;
+    margin-bottom: 0.2rem;
+}
+.guide-desc {
+    color: #64748b;
+    font-size: 0.82rem;
+    line-height: 1.4;
+}
+
+/* Section headers */
+.step-header {
+    display: flex;
+    align-items: center;
+    gap: 0.6rem;
+    margin: 0.5rem 0 0.75rem;
+}
+.step-badge {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 26px;
+    height: 26px;
+    border-radius: 50%;
+    background: #2563eb;
+    color: #ffffff;
+    font-size: 0.8rem;
+    font-weight: 700;
+    flex-shrink: 0;
+}
+.step-title {
+    color: #0f172a;
+    font-size: 1.08rem;
+    font-weight: 700;
+    margin: 0;
+}
+.step-sub {
+    color: #64748b;
+    font-size: 0.84rem;
+    margin-left: 0.25rem;
+}
+
+/* Metric cards */
+.metric-row {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 0.75rem;
+    margin-bottom: 1rem;
+}
 .mcard {
-    flex: 1; background: #131929; border: 1px solid #1e2744;
-    border-radius: 14px; padding: 1rem 1.2rem;
+    background: #ffffff;
+    border: 1px solid #e2e8f0;
+    border-radius: 12px;
+    padding: 0.9rem 1.1rem;
+    box-shadow: 0 1px 2px rgba(15, 23, 42, 0.03);
 }
-.mcard .ml { color: #475569; font-size: 0.7rem; font-weight: 600; text-transform: uppercase; letter-spacing: .07em; }
-.mcard .mv { color: #f1f5f9; font-size: 1.7rem; font-weight: 700; line-height: 1.2; }
-.mcard .ms { color: #64748b; font-size: 0.75rem; }
+.mcard .ml {
+    color: #64748b;
+    font-size: 0.74rem;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+}
+.mcard .mv {
+    color: #0f172a;
+    font-size: 1.55rem;
+    font-weight: 700;
+    line-height: 1.25;
+    margin-top: 0.15rem;
+}
 
-/* ── Section label ── */
+/* Schema pills */
+.schema-wrap {
+    background: #ffffff;
+    border: 1px solid #e2e8f0;
+    border-radius: 12px;
+    padding: 0.85rem 1rem;
+    margin-bottom: 1rem;
+}
 .slabel {
-    color: #475569; font-size: 0.7rem; font-weight: 700;
-    text-transform: uppercase; letter-spacing: .1em; margin-bottom: 8px;
+    color: #475569;
+    font-size: 0.76rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    margin-bottom: 0.5rem;
 }
-
-/* ── Schema pills ── */
 .spill {
-    display: inline-block; background: #131929; color: #7dd3fc;
-    border: 1px solid #1e3a5f; border-radius: 8px;
-    padding: 3px 10px; font-size: 0.76rem; font-family: monospace; margin: 2px;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    background: #f8fafc;
+    color: #0f172a;
+    border: 1px solid #cbd5e1;
+    border-radius: 8px;
+    padding: 4px 10px;
+    font-size: 0.8rem;
+    font-weight: 500;
+    margin: 3px;
 }
 .spill .dt {
-    background: #0d2218; color: #4ade80;
-    border-radius: 4px; padding: 1px 5px;
-    font-size: 0.68rem; margin-left: 5px;
+    background: #e0f2fe;
+    color: #0369a1;
+    border-radius: 4px;
+    padding: 1px 6px;
+    font-size: 0.7rem;
+    font-weight: 600;
 }
 
-/* ── Upload area ── */
-.upload-hint {
-    background: #131929; border: 2px dashed #1e2744;
-    border-radius: 16px; padding: 3rem; text-align: center;
-}
-.upload-hint .icon { font-size: 2.5rem; margin-bottom: .5rem; }
-.upload-hint p { color: #475569; font-size: 0.88rem; margin: 0; }
-
-/* ── Suggestion chips ── */
-.stButton > button {
-    background: #131929 !important; color: #94a3b8 !important;
-    border: 1px solid #1e2744 !important; border-radius: 10px !important;
-    font-size: 0.82rem !important; padding: 0.45rem 0.9rem !important;
-    transition: all .15s !important;
-}
-.stButton > button:hover {
-    background: #1e2744 !important; color: #e2e8f0 !important;
-    border-color: #6366f1 !important;
+/* Empty state card */
+.empty-box {
+    background: #ffffff;
+    border: 1px dashed #cbd5e1;
+    border-radius: 12px;
+    padding: 2rem 1.5rem;
+    text-align: center;
+    color: #64748b;
+    font-size: 0.9rem;
 }
 
-/* ── Chat bubbles ── */
+/* Chat bubbles */
 .chat-user {
-    background: linear-gradient(135deg, #1e3a5f, #1e2f5a);
-    border: 1px solid #2d5a8e; border-radius: 18px 18px 4px 18px;
-    padding: .75rem 1.1rem; margin: .6rem 0 .6rem auto;
-    color: #bfdbfe; font-size: 0.9rem; max-width: 70%;
+    background: #eff6ff;
+    border: 1px solid #bfdbfe;
+    border-radius: 14px 14px 4px 14px;
+    padding: 0.75rem 1.1rem;
+    margin: 0.65rem 0 0.65rem auto;
+    color: #1e3a8a;
+    font-size: 0.92rem;
+    max-width: 75%;
     width: fit-content;
 }
 .chat-ai {
-    background: #131929; border: 1px solid #1e2744;
-    border-radius: 18px 18px 18px 4px;
-    padding: .75rem 1.1rem; margin: .6rem 0;
-    color: #e2e8f0; font-size: 0.9rem; max-width: 82%;
+    background: #ffffff;
+    border: 1px solid #e2e8f0;
+    border-radius: 14px 14px 14px 4px;
+    padding: 0.85rem 1.1rem;
+    margin: 0.65rem 0;
+    color: #0f172a;
+    font-size: 0.92rem;
+    max-width: 88%;
+    box-shadow: 0 1px 2px rgba(15, 23, 42, 0.03);
 }
 .ai-label {
-    color: #6366f1; font-size: 0.72rem; font-weight: 700;
-    letter-spacing: .05em; margin-bottom: 6px; display: flex; align-items: center; gap: 5px;
+    color: #2563eb;
+    font-size: 0.74rem;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    margin-bottom: 0.4rem;
 }
 
-/* ── Code & result boxes ── */
+/* Code & result boxes */
 .code-box {
-    background: #080c14; border: 1px solid #1e2744; border-radius: 10px;
-    padding: .75rem 1rem; font-family: 'Courier New', monospace;
-    font-size: 0.79rem; color: #7dd3fc; overflow-x: auto; margin-top: 8px;
+    background: #f8fafc;
+    border: 1px solid #e2e8f0;
+    border-radius: 8px;
+    padding: 0.7rem 0.9rem;
+    font-family: 'Consolas', 'Courier New', monospace;
+    font-size: 0.8rem;
+    color: #1e293b;
+    overflow-x: auto;
+    margin-top: 0.5rem;
     white-space: pre-wrap;
 }
 .result-box {
-    background: #0a1628; border: 1px solid #1e4d6b; border-radius: 10px;
-    padding: .7rem 1rem; margin-top: 8px; color: #38bdf8; font-size: 0.85rem;
-    display: flex; align-items: center; gap: 6px;
+    background: #f0fdf4;
+    border: 1px solid #bbf7d0;
+    border-radius: 8px;
+    padding: 0.65rem 0.9rem;
+    margin-top: 0.5rem;
+    color: #166534;
+    font-size: 0.88rem;
 }
 .error-box {
-    background: #160808; border: 1px solid #7f1d1d; border-radius: 10px;
-    padding: .7rem 1rem; margin-top: 8px; color: #fca5a5; font-size: 0.82rem;
+    background: #fef2f2;
+    border: 1px solid #fecaca;
+    border-radius: 8px;
+    padding: 0.65rem 0.9rem;
+    margin-top: 0.5rem;
+    color: #991b1b;
+    font-size: 0.84rem;
 }
-
-/* ── Divider ── */
-hr { border: none; border-top: 1px solid #1e2744 !important; margin: 1.5rem 0 !important; }
-
-/* ── Bottom bar ── */
-.bottom-wrap {
-    position: fixed; bottom: 0; left: 0; right: 0; z-index: 9999;
-    background: #0b0f1a;
-    border-top: 1px solid #1e2744;
-    padding: 0.7rem 1.5rem 0.85rem;
+hr {
+    border: none;
+    border-top: 1px solid #e2e8f0 !important;
+    margin: 1.25rem 0 !important;
 }
-.bottom-inner {
-    max-width: 100%; display: flex; align-items: center; gap: 10px;
+@media (max-width: 768px) {
+    .guide-grid, .metric-row {
+        grid-template-columns: 1fr;
+    }
 }
-/* style the text input inside bottom bar */
-.bottom-field input {
-    background: #131929 !important;
-    border: 1.5px solid #2d3a6b !important;
-    border-radius: 12px !important;
-    color: #e2e8f0 !important;
-    font-size: 0.9rem !important;
-    padding: 0.6rem 1.1rem !important;
-    width: 100% !important;
-    transition: border-color .2s !important;
-}
-.bottom-field input:focus {
-    border-color: #6366f1 !important;
-    box-shadow: 0 0 0 3px rgba(99,102,241,0.15) !important;
-    outline: none !important;
-}
-.bottom-field input::placeholder { color: #334155 !important; }
-.bottom-field label,
-.bottom-field div[data-baseweb="form-control-label"] { display: none !important; }
-.bottom-field div[data-baseweb="input"] { background: transparent !important; border: none !important; box-shadow: none !important; }
-
-/* Send button */
-.send-btn > button {
-    background: linear-gradient(135deg, #6366f1, #4f46e5) !important;
-    color: #fff !important; border: none !important;
-    border-radius: 12px !important; font-size: 0.9rem !important;
-    font-weight: 600 !important; padding: 0.6rem 1.6rem !important;
-    white-space: nowrap !important; height: 42px !important;
-    cursor: pointer !important; transition: opacity .15s !important;
-}
-.send-btn > button:hover { opacity: 0.88 !important; }
-
-/* spacer so content doesn't hide behind bar */
-.page-bottom-pad { height: 80px; }
 </style>
-""", unsafe_allow_html=True)
+""",
+    unsafe_allow_html=True,
+)
 
 
 # ── Session state ─────────────────────────────────────────────
-for k, v in [("messages", []), ("df", None), ("filename", None), ("_input_key", 0)]:
+for k, v in [("messages", []), ("df", None), ("filename", None)]:
     if k not in st.session_state:
         st.session_state[k] = v
 
 
-# ── Hero header ───────────────────────────────────────────────
-st.markdown("""
+# ── Header & First-Glance Guide ───────────────────────────────
+st.markdown(
+    """
 <div class="hero">
-    <div class="hero-icon">🤖</div>
-    <div>
-        <h1>AI Data Analyst</h1>
-        <p>Upload any CSV · Ask in plain English · Get instant answers, charts & insights</p>
+    <div class="hero-top">
+        <div class="hero-icon">📊</div>
+        <div>
+            <h1>AI Data Analyst</h1>
+            <p>Upload any CSV spreadsheet and ask questions in plain English — get instant answers, tables, and charts with zero coding.</p>
+        </div>
     </div>
 </div>
-""", unsafe_allow_html=True)
+<div class="guide-grid">
+    <div class="guide-card">
+        <div class="guide-step">Step 1</div>
+        <div class="guide-title">Upload your CSV</div>
+        <div class="guide-desc">Drop in any spreadsheet or load the included sample sales file with one click.</div>
+    </div>
+    <div class="guide-card">
+        <div class="guide-step">Step 2</div>
+        <div class="guide-title">Inspect your data</div>
+        <div class="guide-desc">Instantly see row counts, column types, missing values, and a 5-row preview.</div>
+    </div>
+    <div class="guide-card">
+        <div class="guide-step">Step 3</div>
+        <div class="guide-title">Ask in plain English</div>
+        <div class="guide-desc">Click a suggested question or type your own to get tables, numbers, or charts.</div>
+    </div>
+</div>
+""",
+    unsafe_allow_html=True,
+)
 
 
 # ── Sidebar ───────────────────────────────────────────────────
 with st.sidebar:
-    st.markdown('<div class="slabel" style="margin-top:.5rem">Model</div>', unsafe_allow_html=True)
+    st.markdown("### ⚙️ Settings")
     model_choice = st.selectbox(
-        "model", ["llama-3.3-70b-versatile", "llama-3.1-8b-instant", "gemma2-9b-it"],
-        label_visibility="collapsed"
+        "AI Model",
+        ["openai/gpt-oss-120b", "qwen/qwen3.8-27b", "openai/gpt-oss-20b"],
+        help="Choose which Groq AI model writes your data analysis.",
     )
-    st.markdown('<div class="slabel" style="margin-top:1rem">Options</div>', unsafe_allow_html=True)
-    show_code  = st.toggle("Show generated code", value=True)
-    auto_chart = st.toggle("Auto-generate charts",  value=True)
+    show_code = st.toggle(
+        "Show Python code",
+        value=True,
+        help="Display the Python/Pandas code generated for each answer.",
+    )
+    auto_chart = st.toggle(
+        "Allow charts",
+        value=True,
+        help="Allow the AI to create interactive Plotly charts when appropriate.",
+    )
 
     st.divider()
-    st.markdown('<div class="slabel">Sample datasets</div>', unsafe_allow_html=True)
-    st.markdown("""
-    <div style="font-size:0.82rem;line-height:2.1;color:#475569">
-        📦 <b style="color:#7dd3fc">sales.csv</b> — orders & revenue<br>
-        👤 <b style="color:#7dd3fc">students.csv</b> — marks & placement<br>
-        🏏 <b style="color:#7dd3fc">ipl.csv</b> — cricket statistics<br>
-        🌍 <b style="color:#7dd3fc">countries.csv</b> — GDP & population
-    </div>
-    """, unsafe_allow_html=True)
+    st.markdown("### 💡 Example Questions")
+    st.markdown(
+        """
+- *"What is the total sales by city?"*
+- *"Show the top 5 products by quantity"*
+- *"Plot total sales by category as a bar chart"*
+- *"Are there any missing values?"*
+"""
+    )
 
     st.divider()
     if st.button("🗑️ Clear chat", width="stretch"):
         st.session_state.messages = []
         st.rerun()
-    if st.button("🔄 Reset all", width="stretch"):
+    if st.button("🔄 Start over (reset data)", width="stretch"):
         st.session_state.messages = []
-        st.session_state.df       = None
+        st.session_state.df = None
         st.session_state.filename = None
         st.rerun()
 
 
-# ── Upload + Schema ───────────────────────────────────────────
-col_up, col_sc = st.columns([1, 1], gap="large")
+# ── Step 1: Upload Data ───────────────────────────────────────
+st.markdown(
+    """
+<div class="step-header">
+    <span class="step-badge">1</span>
+    <span class="step-title">Upload Your CSV File</span>
+    <span class="step-sub">Choose a file from your computer or try the sample dataset</span>
+</div>
+""",
+    unsafe_allow_html=True,
+)
+
+col_up, col_sample = st.columns([3, 1], gap="medium")
 
 with col_up:
-    st.markdown('<div class="slabel">Upload your data</div>', unsafe_allow_html=True)
-    uploaded = st.file_uploader("csv", type=["csv"], label_visibility="collapsed")
-    if uploaded:
+    uploaded = st.file_uploader(
+        "Upload a CSV file",
+        type=["csv"],
+        label_visibility="collapsed",
+    )
+    if uploaded is not None:
         try:
             df = pd.read_csv(uploaded)
-            st.session_state.df       = df
+            if st.session_state.filename != uploaded.name:
+                st.session_state.messages = []
+            st.session_state.df = df
             st.session_state.filename = uploaded.name
-            if st.session_state.messages:
-                if st.session_state.messages[0].get("filename","") != uploaded.name:
-                    st.session_state.messages = []
         except Exception as e:
-            st.error(f"Could not read file: {e}")
+            st.error(f"Could not read CSV file: {e}")
 
-    if st.session_state.df is not None:
-        df = st.session_state.df
-        c1, c2, c3 = st.columns(3)
-        with c1:
-            st.markdown(f'<div class="mcard"><div class="ml">Rows</div><div class="mv">{df.shape[0]:,}</div></div>', unsafe_allow_html=True)
-        with c2:
-            st.markdown(f'<div class="mcard"><div class="ml">Columns</div><div class="mv">{df.shape[1]}</div></div>', unsafe_allow_html=True)
-        with c3:
-            nulls = int(df.isnull().sum().sum())
-            color = "#ef4444" if nulls > 0 else "#4ade80"
-            st.markdown(f'<div class="mcard"><div class="ml">Missing</div><div class="mv" style="color:{color}">{nulls}</div><div class="ms">values</div></div>', unsafe_allow_html=True)
-
-with col_sc:
-    if st.session_state.df is not None:
-        df = st.session_state.df
-        st.markdown('<div class="slabel">Schema</div>', unsafe_allow_html=True)
-        schema_html = ""
-        for col in df.columns:
-            dt = str(df[col].dtype)
-            dt_s = {"int64":"int","float64":"float","object":"str","bool":"bool","datetime64[ns]":"date"}.get(dt, dt)
-            schema_html += f'<span class="spill">{col}<span class="dt">{dt_s}</span></span>'
-        st.markdown(schema_html, unsafe_allow_html=True)
-        st.markdown('<div class="slabel" style="margin-top:1rem">Preview — first 5 rows</div>', unsafe_allow_html=True)
-        st.dataframe(df.head(5), width="stretch", height=175)
-    else:
-        st.markdown("""
-        <div class="upload-hint">
-            <div class="icon">📊</div>
-            <p>Upload a CSV on the left to see its schema and a live preview here</p>
-        </div>""", unsafe_allow_html=True)
+with col_sample:
+    sample_path = "sample_sales.csv"
+    if os.path.exists(sample_path):
+        st.markdown("<div style='height: 6px'></div>", unsafe_allow_html=True)
+        if st.button("📦 Load Sample Sales CSV", width="stretch"):
+            try:
+                st.session_state.df = pd.read_csv(sample_path)
+                st.session_state.filename = sample_path
+                st.session_state.messages = []
+                st.rerun()
+            except Exception as e:
+                st.error(f"Could not load sample file: {e}")
 
 
-# ── Quick question chips ──────────────────────────────────────
+# ── Step 2: Dataset Overview ──────────────────────────────────
+st.divider()
+st.markdown(
+    """
+<div class="step-header">
+    <span class="step-badge">2</span>
+    <span class="step-title">Dataset Overview</span>
+    <span class="step-sub">Quick summary of your columns and sample rows</span>
+</div>
+""",
+    unsafe_allow_html=True,
+)
+
 if st.session_state.df is not None:
     df = st.session_state.df
-    st.divider()
-    st.markdown('<div class="slabel">Quick questions</div>', unsafe_allow_html=True)
-    num_cols = df.select_dtypes("number").columns.tolist()
-    cat_cols = df.select_dtypes(include=["object", "str"]).columns.tolist()
-    sugs = []
-    if num_cols:
-        sugs.append(f"Top 10 rows by {num_cols[0]}")
-        sugs.append(f"Average {num_cols[0]}")
-        if len(num_cols) > 1:
-            sugs.append(f"Correlation between {num_cols[0]} and {num_cols[1]}")
-    if cat_cols and num_cols:
-        sugs.append(f"Group by {cat_cols[0]}, sum {num_cols[0]}")
-    sugs += ["Missing values summary", "Full dataset statistics"]
+    nulls = int(df.isnull().sum().sum())
+    null_color = "#dc2626" if nulls > 0 else "#16a34a"
 
-    cols = st.columns(min(len(sugs), 4))
-    for i, (c, s) in enumerate(zip(cols, sugs[:4])):
-        with c:
-            if st.button(f"⚡ {s}", key=f"sq{i}", width="stretch"):
-                st.session_state._pending_query = s
+    st.caption(f"Loaded file: **{st.session_state.filename}**")
+    st.markdown(
+        f"""
+    <div class="metric-row">
+        <div class="mcard">
+            <div class="ml">Total Rows</div>
+            <div class="mv">{df.shape[0]:,}</div>
+        </div>
+        <div class="mcard">
+            <div class="ml">Total Columns</div>
+            <div class="mv">{df.shape[1]}</div>
+        </div>
+        <div class="mcard">
+            <div class="ml">Missing Values</div>
+            <div class="mv" style="color:{null_color}">{nulls:,}</div>
+        </div>
+    </div>
+    """,
+        unsafe_allow_html=True,
+    )
+
+    type_labels = {
+        "int64": "Whole Number",
+        "float64": "Decimal",
+        "object": "Text",
+        "str": "Text",
+        "bool": "Yes/No",
+        "datetime64[ns]": "Date",
+    }
+    schema_html = '<div class="schema-wrap"><div class="slabel">Columns &amp; Data Types</div>'
+    for col in df.columns:
+        dt = str(df[col].dtype)
+        dt_label = type_labels.get(dt, dt)
+        schema_html += f'<span class="spill">{col}<span class="dt">{dt_label}</span></span>'
+    schema_html += "</div>"
+    st.markdown(schema_html, unsafe_allow_html=True)
+
+    st.markdown('<div class="slabel">Data Preview (First 5 Rows)</div>', unsafe_allow_html=True)
+    st.dataframe(df.head(5), width="stretch", height=215)
+else:
+    st.markdown(
+        """
+    <div class="empty-box">
+        📄 No dataset loaded yet. Upload a CSV file in <b>Step 1</b> (or click <b>Load Sample Sales CSV</b>) to view your data summary here.
+    </div>
+    """,
+        unsafe_allow_html=True,
+    )
 
 
-# ── Chat history ──────────────────────────────────────────────
+# ── Step 3: Ask Questions & Conversation ──────────────────────
 st.divider()
-st.markdown('<div class="slabel">Conversation</div>', unsafe_allow_html=True)
-
-if not st.session_state.messages:
-    st.markdown("""
-    <div style="text-align:center;padding:2rem 0;color:#334155;font-size:0.88rem">
-        No messages yet — ask a question below to get started
-    </div>""", unsafe_allow_html=True)
-
-for msg in st.session_state.messages:
-    if msg["role"] == "user":
-        st.markdown(f'<div class="chat-user">💬 {msg["content"]}</div>', unsafe_allow_html=True)
-    else:
-        st.markdown(f'<div class="chat-ai"><div class="ai-label">🤖 AI Analyst</div>{msg["content"]}</div>', unsafe_allow_html=True)
-        if msg.get("chart"):
-            st.plotly_chart(msg["chart"], width="stretch")
-        if msg.get("table") is not None:
-            st.dataframe(msg["table"], width="stretch")
-
-st.markdown('<div class="page-bottom-pad"></div>', unsafe_allow_html=True)
+st.markdown(
+    """
+<div class="step-header">
+    <span class="step-badge">3</span>
+    <span class="step-title">Ask Questions</span>
+    <span class="step-sub">Pick a quick suggestion or type your own question below</span>
+</div>
+""",
+    unsafe_allow_html=True,
+)
 
 
-# ── Query function ────────────────────────────────────────────
-def run_query(user_query):
+def clean_generated_code(raw_code: str) -> str:
+    """Strip reasoning tags and markdown fences from LLM output."""
+    cleaned = re.sub(r"<think>.*?</think>", "", raw_code, flags=re.DOTALL).strip()
+    if cleaned.startswith("```"):
+        lines = cleaned.splitlines()
+        if len(lines) >= 2 and lines[-1].strip().startswith("```"):
+            cleaned = "\n".join(lines[1:-1]).strip()
+        else:
+            cleaned = "\n".join(lines[1:]).strip()
+    return cleaned
+
+
+def run_query(user_query: str):
+    """Generate and execute Pandas/Plotly code for the user's question."""
     user_query = user_query.strip()
     if not user_query or st.session_state.df is None:
         return
+
     df = st.session_state.df
     schema_lines = [
         f"  - {col} ({df[col].dtype}): sample={df[col].dropna().head(3).tolist()}"
         for col in df.columns
     ]
+    chart_rule = (
+        "4. ALWAYS use plotly (px or go) for ALL charts — NEVER use df.plot() or matplotlib."
+        if auto_chart
+        else "4. Do NOT generate charts; return a DataFrame, Series, or scalar value in `result`."
+    )
+
     system_prompt = f"""You are an expert Python/pandas data analyst.
 DataFrame `df` schema:
 {chr(10).join(schema_lines)}
@@ -371,17 +567,20 @@ Rules:
 1. Write ONLY executable Python — no markdown, no comments, no explanation.
 2. Assign final answer to variable `result`.
 3. `result` = DataFrame/Series (table) | number/string (scalar) | plotly Figure (chart).
-4. ALWAYS use plotly (px or go) for ALL charts — NEVER use df.plot() or matplotlib.
+{chart_rule}
 """
+
     try:
         resp = Groq(api_key=GROQ_API_KEY).chat.completions.create(
             model=model_choice,
-            messages=[{"role":"system","content":system_prompt},{"role":"user","content":user_query}],
-            temperature=0.1, max_tokens=1024
+            messages=[
+                {"role": "system", "content": system_prompt},
+                {"role": "user", "content": user_query},
+            ],
+            temperature=0.1,
+            max_tokens=2048,
         )
-        code = resp.choices[0].message.content.strip()
-        if code.startswith("```"):
-            code = "\n".join(code.split("\n")[1:-1])
+        code = clean_generated_code(resp.choices[0].message.content or "")
     except Exception as e:
         st.error(f"Groq API error: {e}")
         return
@@ -393,72 +592,100 @@ Rules:
     except Exception:
         err = traceback.format_exc()
         st.session_state.messages += [
-            {"role":"user",      "content": user_query, "filename": st.session_state.filename},
-            {"role":"assistant", "content": f'<div class="error-box">⚠️ Code error<br><pre>{err}</pre></div>'
-                                           + (f'<div class="code-box">{code}</div>' if show_code else "")}
+            {"role": "user", "content": user_query, "filename": st.session_state.filename},
+            {
+                "role": "assistant",
+                "content": f'<div class="error-box">⚠️ Could not run the generated analysis:<br><pre>{err}</pre></div>'
+                + (f'<div class="code-box">{code.replace("<", "&lt;").replace(">", "&gt;")}</div>' if show_code else ""),
+            },
         ]
         st.rerun()
         return
 
     html = ""
     if show_code:
-        html += f'<div class="code-box">{code.replace("<","&lt;").replace(">","&gt;")}</div>'
+        html += f'<div class="code-box">{code.replace("<", "&lt;").replace(">", "&gt;")}</div>'
 
     chart_obj = table_obj = None
     if result is None:
-        html += '<div class="result-box">✅ Done</div>'
+        html += '<div class="result-box">✅ Analysis complete.</div>'
     elif isinstance(result, go.Figure):
         chart_obj = result
-        html += '<div class="result-box">📊 Chart ready</div>'
+        html += '<div class="result-box">📊 Chart generated below.</div>'
     elif isinstance(result, pd.DataFrame):
         table_obj = result.head(50)
-        html += f'<div class="result-box">📋 {min(len(result),50)} of {len(result)} rows</div>'
+        html += f'<div class="result-box">📋 Showing {min(len(result), 50)} of {len(result)} rows.</div>'
     elif isinstance(result, pd.Series):
         table_obj = result.reset_index().head(50)
-        html += f'<div class="result-box">📋 {len(result)} items</div>'
+        html += f'<div class="result-box">📋 Showing {min(len(result), 50)} of {len(result)} items.</div>'
     else:
-        html += f'<div class="result-box">✅ &nbsp;<b>{result}</b></div>'
+        html += f'<div class="result-box">✅ Answer: <b>{result}</b></div>'
 
     st.session_state.messages += [
-        {"role":"user",      "content": user_query, "filename": st.session_state.filename},
-        {"role":"assistant", "content": html, "chart": chart_obj, "table": table_obj}
+        {"role": "user", "content": user_query, "filename": st.session_state.filename},
+        {"role": "assistant", "content": html, "chart": chart_obj, "table": table_obj},
     ]
     st.rerun()
 
 
-# ── Pending suggestion ────────────────────────────────────────
-if hasattr(st.session_state, "_pending_query"):
-    q = st.session_state._pending_query
-    del st.session_state._pending_query
-    run_query(q)
-
-
-# ── Fixed bottom input bar ────────────────────────────────────
-st.markdown('<div class="bottom-wrap"><div class="bottom-inner">', unsafe_allow_html=True)
-
 if st.session_state.df is not None:
-    with st.form(key=f"qform_{st.session_state._input_key}", clear_on_submit=True):
-        col_inp, col_btn = st.columns([10, 1])
-        with col_inp:
-            st.markdown('<div class="bottom-field">', unsafe_allow_html=True)
-            query = st.text_input(
-                "q", value="",
-                placeholder="Ask a question — e.g. 'top 5 by marks'  •  'plot placement by branch'",
-                label_visibility="collapsed",
+    df = st.session_state.df
+    num_cols = df.select_dtypes("number").columns.tolist()
+    cat_cols = df.select_dtypes(include=["object", "str", "category"]).columns.tolist()
+
+    suggestions = []
+    if cat_cols and num_cols:
+        suggestions.append(f"Total {num_cols[0]} by {cat_cols[0]}")
+    if num_cols:
+        suggestions.append(f"Top 5 rows by {num_cols[0]}")
+        suggestions.append(f"Average {num_cols[0]}")
+    suggestions.append("Summary statistics for all columns")
+
+    st.markdown('<div class="slabel">Suggested Questions (Click to Run)</div>', unsafe_allow_html=True)
+    sug_cols = st.columns(min(len(suggestions), 4))
+    for i, (c, s) in enumerate(zip(sug_cols, suggestions[:4])):
+        with c:
+            if st.button(f"⚡ {s}", key=f"sq_{i}", width="stretch"):
+                st.session_state._pending_query = s
+
+    st.markdown('<div class="slabel" style="margin-top:1rem">Conversation</div>', unsafe_allow_html=True)
+    if not st.session_state.messages:
+        st.markdown(
+            """
+        <div class="empty-box">
+            💬 No questions asked yet. Click a suggestion above or type your question in the box at the bottom.
+        </div>
+        """,
+            unsafe_allow_html=True,
+        )
+
+    for msg in st.session_state.messages:
+        if msg["role"] == "user":
+            st.markdown(f'<div class="chat-user">💬 {msg["content"]}</div>', unsafe_allow_html=True)
+        else:
+            st.markdown(
+                f'<div class="chat-ai"><div class="ai-label">🤖 AI Data Analyst</div>{msg["content"]}</div>',
+                unsafe_allow_html=True,
             )
-            st.markdown('</div>', unsafe_allow_html=True)
-        with col_btn:
-            st.markdown('<div class="send-btn">', unsafe_allow_html=True)
-            send = st.form_submit_button("Send ➤", width="stretch")
-            st.markdown('</div>', unsafe_allow_html=True)
+            if msg.get("chart") is not None:
+                st.plotly_chart(msg["chart"], width="stretch")
+            if msg.get("table") is not None:
+                st.dataframe(msg["table"], width="stretch")
 
-    if send and query.strip():
-        st.session_state._input_key += 1
-        run_query(query)
+    if hasattr(st.session_state, "_pending_query"):
+        q = st.session_state._pending_query
+        del st.session_state._pending_query
+        run_query(q)
+
+    prompt = st.chat_input("Ask a question about your data (e.g., 'What is the total sales by city?')")
+    if prompt:
+        run_query(prompt)
 else:
-    st.markdown("""
-    <div style="width:100%;text-align:center;color:#334155;font-size:0.88rem;padding:.4rem 0">
-        ⬆️ &nbsp; Upload a CSV file above to start asking questions
-    </div>""", unsafe_allow_html=True)
-
-st.markdown('</div></div>', unsafe_allow_html=True)
+    st.markdown(
+        """
+    <div class="empty-box">
+        ⬆️ Upload a CSV file in <b>Step 1</b> to unlock suggested questions and the AI chat.
+    </div>
+    """,
+        unsafe_allow_html=True,
+    )

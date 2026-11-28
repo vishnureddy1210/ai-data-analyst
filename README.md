@@ -1,27 +1,20 @@
 # AI Data Analyst 🤖📊
 
-An interactive, AI-powered conversational data analyst chatbot built using **Streamlit**, **Pandas**, and **Groq LLMs**. Upload any CSV dataset and ask questions in plain English—receive instant insights, summary statistics, data tables, and dynamic Plotly visualizations.
-
----
-
-## 📸 Screenshots
-
-### Data Upload & Schema View
-![Upload CSV, view schema, column types, row/column counts, and a live data preview](screenshots/upload-schema.png)
-
-### Conversational Query & Results
-![Ask questions in plain English and get instant code, tables, and statistical summaries](screenshots/conversation-results.png)
+An interactive, AI-powered conversational data analyst built with **Streamlit**, **Pandas**, **Plotly**, and **Groq LLMs**. Upload any CSV dataset and ask questions in plain English to get instant answers, summary tables, generated Python/Pandas code, and interactive Plotly visualizations.
 
 ---
 
 ## 🌟 Key Features
 
-- **Conversational Queries:** Ask complex questions about your data (e.g., *"What is the correlation between age and test scores?"* or *"Group by city and sum the sales revenue"*).
-- **Multi-Model Support:** Choose between state-of-the-art open-source LLMs hosted on Groq (`llama-3.3-70b-versatile`, `llama-3.1-8b-instant`, `gemma2-9b-it`).
-- **Dynamic Visualizations:** Generates rich, interactive Plotly charts (bar charts, scatter plots, pie charts, histograms) on the fly based on your queries.
-- **Smart Data Profiling:** Automatically displays columns, data types, missing value warnings, and a preview of the dataset.
-- **Quick-Question Suggestions:** Context-aware suggestion chips generated dynamically based on your dataset's columns.
-- **Transparent Execution:** View the Python/Pandas code written by the AI to retrieve your results.
+- **Natural-Language Data Queries:** Ask questions in plain English (e.g., *"Group by city, sum total_sales"* or *"Top 5 products by quantity"*).
+- **Multi-Model Selection:** Switch between Groq-hosted LLMs in the sidebar:
+  - `openai/gpt-oss-120b`
+  - `qwen/qwen3.8-27b`
+  - `openai/gpt-oss-20b`
+- **Smart Data Profiling:** Automatically displays row count, column count, missing-value count, column schema pills with data types, and a live 5-row preview upon upload.
+- **Quick-Question Chips:** Dynamically generates up to 4 one-click starter questions tailored to your dataset's numeric and categorical columns.
+- **Interactive Outputs:** Renders scalar metrics, DataFrames/Series (up to 50 rows), and interactive Plotly charts (`plotly.express` / `plotly.graph_objects`).
+- **Transparent Execution:** Toggle **Show generated code** in the sidebar to inspect the exact Python/Pandas code produced for each query, or reset/clear your session anytime.
 
 ---
 
@@ -31,16 +24,16 @@ An interactive, AI-powered conversational data analyst chatbot built using **Str
 graph TD
     A[Upload CSV] --> B[Parse Data & Extract Schema]
     B --> C[User Asks Question]
-    C --> D[Groq LLM Generates Pandas Code]
-    D --> E[Executes Python Code Safely in Memory]
-    E --> F[Display Code + Table/Scalar/Plotly Chart]
+    C --> D[Groq LLM Generates Python/Pandas Code]
+    D --> E[Execute Code on Copied DataFrame]
+    E --> F[Render Code + Scalar / Table / Plotly Chart]
 ```
 
-1. **Upload:** You upload a CSV file which is read into a Pandas DataFrame.
-2. **Contextualization:** The application extracts the schema (column names, types, and sample data) to construct a prompt.
-3. **Generation:** The selected Groq LLM translates your plain English query into executable Python/Pandas code.
-4. **Execution:** The app runs the generated code locally on a copied instance of your DataFrame.
-5. **Response:** The results—whether they are dataframes, summary metrics, or Plotly charts—are instantly rendered in the chat window.
+1. **Upload:** Upload a `.csv` file, which is loaded into a Pandas DataFrame.
+2. **Schema Extraction:** The app extracts column names, data types, dataset shape, and up to 3 sample values per column as context for the LLM.
+3. **Code Generation:** The selected Groq model translates your question into executable Python/Pandas/Plotly code (`temperature=0.1`).
+4. **Execution:** The generated code runs locally against a copy of your DataFrame (`df.copy()`) with `pd`, `px`, `go`, `io`, and `json` available.
+5. **Rendering:** Results are displayed in the chat thread as a formatted scalar value, an interactive table, or an interactive Plotly figure.
 
 ---
 
@@ -48,7 +41,7 @@ graph TD
 
 ### 1. Prerequisites
 - Python 3.11 or higher
-- A Groq API Key (Get one from the [Groq Console](https://console.groq.com/))
+- A Groq API key from the [Groq Console](https://console.groq.com/)
 
 ### 2. Clone the Repository
 ```bash
@@ -56,31 +49,44 @@ git clone https://github.com/vishnureddy1210/ai-data-analyst.git
 cd ai-data-analyst
 ```
 
-### 3. Set Up a Virtual Environment
+### 3. Create & Activate a Virtual Environment
 ```bash
-# Create virtual environment
 python -m venv venv
-
-# Activate virtual environment
-# On Windows (Command Prompt/PowerShell):
-.\venv\Scripts\activate
-# On macOS/Linux:
-source venv/bin/activate
 ```
+
+- **Windows (PowerShell / CMD):**
+  ```powershell
+  .\venv\Scripts\activate
+  ```
+- **macOS / Linux:**
+  ```bash
+  source venv/bin/activate
+  ```
 
 ### 4. Install Dependencies
 ```bash
 pip install -r requirements.txt
 ```
 
-### 5. Add Your API Key
-Create a `secrets.toml` file in the root directory (or inside a `.streamlit/` folder) and add your Groq API key:
-```toml
-GROQ_API_KEY = "your-groq-api-key-here"
-```
-*Alternatively, you can create a `.env` file in the root directory:*
+Core dependencies in [`requirements.txt`](requirements.txt):
+- `streamlit>=1.35.0`
+- `pandas>=2.0.0`
+- `plotly>=5.18.0`
+- `groq>=0.9.0`
+
+### 5. Configure Your Groq API Key
+The app checks for `GROQ_API_KEY` in the following order:
+1. Streamlit secrets (`.streamlit/secrets.toml` or Streamlit Cloud secrets)
+2. Environment variable (`GROQ_API_KEY`)
+3. Root `secrets.toml` or `.env` file
+
+For local development, create a `.env` file in the project root:
 ```env
 GROQ_API_KEY=your-groq-api-key-here
+```
+Or create `secrets.toml` (or `.streamlit/secrets.toml`):
+```toml
+GROQ_API_KEY = "your-groq-api-key-here"
 ```
 
 ### 6. Run the Application
@@ -90,22 +96,23 @@ streamlit run app.py
 
 ---
 
-## 📂 Project Structure
+## 🧪 Try It with the Sample Dataset
 
-```text
-├── .gitignore          # Files ignored by Git (venv, API keys, etc.)
-├── app.py              # Main Streamlit application
-├── requirements.txt    # Project dependencies
-├── secrets.toml        # Streamlit secrets (local only, ignored by Git)
-├── sample_sales.csv    # Sample dataset for testing
-├── screenshots/        # App screenshots for README
-│   ├── upload-schema.png
-│   └── conversation-results.png
-└── README.md           # Project documentation
-```
+A sample dataset [`sample_sales.csv`](sample_sales.csv) (30 sales records with columns `order_id`, `date`, `product`, `category`, `quantity`, `unit_price`, `total_sales`, `city`, and `salesperson`) is included in the repository. Upload it in the app and try prompts like:
+- *"What is the total sales by city?"*
+- *"Plot total_sales by product as a bar chart"*
+- *"Which salesperson generated the highest revenue?"*
+- *"Show the correlation between quantity and total_sales"*
 
 ---
 
-## 🛡️ License
+## 📂 Project Structure
 
-Distributed under the MIT License. See `LICENSE` for more information.
+```text
+├── .gitignore          # Ignores venv, caches, IDE files, .env, and secrets.toml
+├── app.py              # Main Streamlit application and Groq query runner
+├── requirements.txt    # Python package dependencies
+├── sample_sales.csv    # Sample sales dataset for testing
+├── screenshots/        # Directory for app screenshots
+└── README.md           # Project documentation
+```
