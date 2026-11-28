@@ -2,6 +2,10 @@
 
 An interactive, AI-powered conversational data analyst built with **Streamlit**, **Pandas**, **Plotly**, and **Groq LLMs**. Upload any CSV dataset and ask questions in plain English to get instant answers, summary tables, generated Python/Pandas code, and interactive Plotly visualizations.
 
+[![Streamlit App](https://static.streamlit.io/badges/streamlit_badge_black_white.svg)](https://vishnureddy1210-ai-data-analyst-app-qv8rfp.streamlit.app/)
+
+**Live Demo:** [https://vishnureddy1210-ai-data-analyst-app-qv8rfp.streamlit.app/](https://vishnureddy1210-ai-data-analyst-app-qv8rfp.streamlit.app/)
+
 ---
 
 ## 🌟 Key Features
@@ -109,10 +113,12 @@ A sample dataset [`sample_sales.csv`](sample_sales.csv) (30 sales records with c
 ## 📂 Project Structure
 
 ```text
+├── .streamlit/
+│   └── config.toml     # Light theme configuration
 ├── .gitignore          # Ignores venv, caches, IDE files, .env, and secrets.toml
 ├── app.py              # Main Streamlit application and Groq query runner
 ├── requirements.txt    # Python package dependencies
-├── sample_sales.csv    # Sample sales dataset for testing
+├── sample_sales.csv    # Sample sales dataset for one-click testing
 ├── screenshots/        # Directory for app screenshots
 └── README.md           # Project documentation
 ```
